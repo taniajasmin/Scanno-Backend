@@ -22,10 +22,14 @@ logging.basicConfig(
     handlers=[logging.FileHandler("scanno_ai.log"), logging.StreamHandler()],
 )
 
+_raw_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+
 app = FastAPI(title="Scanno AI - Vehicle Inspection Analyzer")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -33,8 +37,13 @@ app.add_middleware(
 app.include_router(admin_router)
 
 def get_openai_client() -> OpenAI:
-    data = read_admin_data()
-    key = data.get("openai_api_key")
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        try:
+            data = read_admin_data()
+            key = data.get("openai_api_key")
+        except FileNotFoundError:
+            key = None
     if not key:
         raise HTTPException(status_code=500, detail="OpenAI key not configured by admin.")
     return OpenAI(api_key=key)
